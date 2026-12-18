@@ -136,6 +136,24 @@ def with_group_injuries(row: dict, versions: list[dict]) -> dict:
     return shown
 
 
+def with_group_time(row: dict, versions: list[dict]) -> dict:
+    """Date the event by its group's first report: a follow-up sent next month
+    must not move the accident into that month. Sets event_time and the
+    dashboard's details.الطوابع_الزمنية.وقت_الحدث; the counted report's own
+    time stays in last_report_time. Returns a new row; `row` is not changed."""
+    own = row.get("event_time")
+    times = [t for t in [own, *(v.get("event_time") for v in versions)] if t]
+    first = min(times) if times else own
+    shown = {**row, "last_report_time": own}
+    if first == own:
+        return shown
+    shown = copy.deepcopy(shown)
+    shown["event_time"] = first
+    if isinstance(shown.get("details"), dict):
+        shown["details"].setdefault("الطوابع_الزمنية", {})["وقت_الحدث"] = first
+    return shown
+
+
 def to_version(processed, raw) -> dict:
     """An earlier/other report of the same event, for the event's history."""
     facts = (processed.data or {}).get("تفاصيل_الحادث") or {}

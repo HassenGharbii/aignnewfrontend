@@ -54,3 +54,14 @@ Reports in it take part in neither new rule.
 ## Left to the builder
 Module layout, exact regexes, test fixtures (made-up texts shaped like the
 November cases).
+
+## Added 2026-12-18 (after comparing with the official November figures)
+- **Event date = group's first report.** The dashboard row's `event_time` and
+  `details.الطوابع_الزمنية.وقت_الحدث` take the earliest report time in the
+  group, so a follow-up next month does not move the accident; the counted
+  report's own time is in `last_report_time`.
+- **`python -m app.audit_casualties`** (read-only): CSV of counted bodily-injury
+  and hit-and-run accidents with duplicate clues (same CIN, same plate, same
+  delegation within 3 hours). Official November 2026: 490 accidents, 712
+  injured, 58 dead, 784 vehicles; ours for those two sub-categories: 620 / 914
+  / 58 / 1007.
