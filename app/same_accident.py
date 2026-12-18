@@ -19,6 +19,9 @@ app/grouping.py). Checked against the November 2026 reports (app.audit_deaths):
   cin (30 days, a common accident date, ignored on 3+ accident dates).
 - road: the same road number and kilometre («المحلية رقم 760 كلم 37»), sent at
   most 2 days apart, with a common accident date.
+  These three apply to traffic reports only (config.CATEGORY): elsewhere a shared
+  plate or person means the same trip or case, not the same accident (tourist
+  convoys followed from one governorate to the next).
 
 Reports in the road-events sub-category (road closures, protests, works...)
 take part in neither rule: they mention an accident without being it.
@@ -28,6 +31,8 @@ import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from itertools import combinations
+
+from . import config
 
 EVENTS_SUB_PREFIX = "أحداث تؤثر على سلامة حركة المرور"
 CIN_MAX_APART = timedelta(days=30)
@@ -163,9 +168,11 @@ def new_links(reports: list[dict]) -> list[dict]:
         a, b = sorted((x, y))
         links.setdefault((a, b, rule), detail)
 
-    def identity_links(keys_of, rule, max_apart, ignore_recurring):
+    def identity_links(keys_of, rule, max_apart, ignore_recurring, traffic_only=False):
         by_key = defaultdict(list)
         for r in usable:
+            if traffic_only and r.get("category") != config.CATEGORY:
+                continue
             for key in keys_of(r.get("text")):
                 by_key[(r.get("category"), key)].append(r["reference"])
         for (_category, key), refs in by_key.items():
@@ -183,9 +190,9 @@ def new_links(reports: list[dict]) -> list[dict]:
                 add(x, y, rule, f"{key} {day.isoformat()}")
 
     identity_links(labelled_cins, "cin", CIN_MAX_APART, True)
-    identity_links(vehicle_plates, "plate", CIN_MAX_APART, True)
-    identity_links(person_keys, "person", CIN_MAX_APART, True)
-    identity_links(road_points, "road", ROAD_MAX_APART, False)
+    identity_links(vehicle_plates, "plate", CIN_MAX_APART, True, traffic_only=True)
+    identity_links(person_keys, "person", CIN_MAX_APART, True, traffic_only=True)
+    identity_links(road_points, "road", ROAD_MAX_APART, False, traffic_only=True)
 
     by_counter = defaultdict(list)
     for r in usable:
