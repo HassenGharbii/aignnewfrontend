@@ -130,3 +130,11 @@ def test_source_failure_exits_1_and_writes_nothing(tmp_path, monkeypatch, capsys
     assert audit.main(["--start", START, "--end", END, "--out", str(out)]) == 1
     assert not out.exists()
     assert "source down" in capsys.readouterr().out
+
+
+def test_totals_count_no_death_for_road_event_reports():
+    events_sub = "أحداث تؤثر على سلامة حركة المرور والجولان ( أشغال، فيضان، مواد لزجة أو صلبة )"
+    row = {"event_time": "2026-11-20T10:00:00", "region": "تونس",
+           "data": {"التصنيف": {"الصنف_الفرعي": events_sub}, "تفاصيل_الحادث": {"عدد_الوفيات": 1}}}
+    t = dashboard_totals([row])
+    assert (t["events"], t["dead"]) == (1, 0)

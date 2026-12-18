@@ -10,11 +10,13 @@ only reflects our own pipeline state (processed vs failed), not any real
 legal/administrative case status, since the source feed doesn't expose one.
 """
 
+import copy
 import hashlib
 import re
 
 from . import governorates
 from .person_details import person_details
+from .same_accident import is_events_sub
 
 PRIORITY_BY_SEVERITY = {"حرج": 1, "مرتفع": 2, "متوسط": 3, "منخفض": 4}
 
@@ -44,8 +46,31 @@ def event_summary_hash(event_summary: str | None) -> str:
     return hashlib.sha256((event_summary or "").encode("utf-8")).hexdigest()
 
 
+def _sub_category(data: dict | None) -> str | None:
+    return ((data or {}).get("التصنيف") or {}).get("الصنف_الفرعي")
+
+
+def counted_deaths(data: dict | None) -> int:
+    """Deaths this report adds to the dashboard. A road-event report (closure,
+    protest, works...) mentions another report's death without being the
+    accident, so it adds none."""
+    if is_events_sub(_sub_category(data)):
+        return 0
+    return ((data or {}).get("تفاصيل_الحادث") or {}).get("عدد_الوفيات") or 0
+
+
+def _shown_data(data: dict | None) -> dict:
+    """The extraction as the dashboard shows it; stored data is never changed."""
+    data = data or {}
+    if not is_events_sub(_sub_category(data)) or not data.get("تفاصيل_الحادث"):
+        return data
+    shown = copy.deepcopy(data)
+    shown["تفاصيل_الحادث"]["عدد_الوفيات"] = 0
+    return shown
+
+
 def to_dashboard_event(processed, raw) -> dict:
-    data = processed.data or {}
+    data = _shown_data(processed.data)
     location = data.get("الموقع") or {}
     facts = data.get("تفاصيل_الحادث") or {}
     classification = data.get("التصنيف") or {}
@@ -94,7 +119,7 @@ def to_version(processed, raw) -> dict:
         "reference": raw.reference,
         "event_time": raw.event_time,
         "source": raw.source,
-        "deaths": facts.get("عدد_الوفيات"),
+        "deaths": counted_deaths(processed.data) if facts else None,
         "injuries": facts.get("عدد_الإصابات"),
     }
 

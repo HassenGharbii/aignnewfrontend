@@ -27,6 +27,7 @@ from pathlib import Path
 from . import config
 from .audit_dupes import compare_with_groups, duplicate_pairs
 from .audit_source import day_of, fetch_approved, funnel, gaps, latest_by_reference, repeated_references
+from .serialize import counted_deaths
 
 MARGIN = timedelta(hours=48)
 
@@ -38,7 +39,7 @@ def dashboard_totals(main_rows: list[dict]) -> dict:
     totals = {"events": 0, "dead": 0, "injured": 0}
     for row in main_rows:
         facts = (row.get("data") or {}).get("تفاصيل_الحادث") or {}
-        dead = facts.get("عدد_الوفيات") or 0
+        dead = counted_deaths(row.get("data"))
         injured = facts.get("عدد_الإصابات") or 0
         for bucket in (by_day[day_of(row.get("event_time"))], totals):
             bucket["events"] += 1

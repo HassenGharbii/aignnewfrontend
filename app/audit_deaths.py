@@ -18,6 +18,7 @@ import re
 from collections import Counter
 
 from .audit_dupes import find_cins, find_citations
+from .serialize import counted_deaths
 
 DEATH_WORDS = re.compile(r"توفي|توفى|وفاة|وفا[هة]|هلك|هلاك|جثة|جثمان|حتفه|حتفها|فارق الحياة|لفظ أنفاسه")
 
@@ -32,7 +33,7 @@ def death_rows(pairs, start: str, end: str | None, region_of) -> list[dict]:
             continue
         data = processed.data or {}
         facts = data.get("تفاصيل_الحادث") or {}
-        dead = facts.get("عدد_الوفيات") or 0
+        dead = counted_deaths(data)  # 0 for road-event reports, as on the dashboard
         if not dead:
             continue
         text = raw.event_summary or ""

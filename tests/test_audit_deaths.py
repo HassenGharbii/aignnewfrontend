@@ -34,3 +34,9 @@ def test_death_rows_keeps_period_and_deaths_and_flags_clues():
     assert by_ref["A"]["cin_in_other_dead_report"] and by_ref["B"]["cin_in_other_dead_report"]
     assert not by_ref["C"]["cin_in_other_dead_report"]
     assert by_ref["C"]["dead"] == 2 and by_ref["A"]["region"] == "تونس"
+
+
+def test_road_event_reports_are_not_listed():
+    events_sub = "أحداث تؤثر على سلامة حركة المرور والجولان ( أشغال، فيضان، مواد لزجة أو صلبة )"
+    pairs = [_pair("P", "2026-11-13T20:30:00", 1, "غلق الطريق احتجاجا على حادث مرور قاتل", sub=events_sub)]
+    assert death_rows(pairs, "2026-11-01T00:00:00", "2026-12-01T00:00:00", region_of=lambda p, r: "x") == []
