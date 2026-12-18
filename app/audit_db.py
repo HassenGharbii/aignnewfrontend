@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from . import config, crud, models
 from .crud import CATEGORY_EXPR
-from .serialize import to_dashboard_event
+from .serialize import counts_as_accident
 
 
 def _in_period(event_time: str | None, start: str, end: str | None) -> bool:
@@ -43,14 +43,22 @@ def load_ours(db: Session, references, start: str, end: str | None) -> dict[str,
     return ours
 
 
+def main_rows_from_dashboard(rows: list[dict], start: str, end: str | None) -> list[dict]:
+    """The dashboard rows (already grouped, dated and filtered as shown) with
+    event time in [start, end), as {event_time, region, data}, oldest first."""
+    kept = [
+        {"event_time": row["event_time"], "region": row.get("region"), "data": row.get("details")}
+        for row in rows
+        if _in_period(row.get("event_time"), start, end) and counts_as_accident(row)
+    ]
+    kept.sort(key=lambda r: r["event_time"])
+    return kept
+
+
 def load_main_rows(db: Session, start: str, end: str | None) -> list[dict]:
-    """The traffic events the dashboard counts (same query as the dashboard), with
-    event time in [start, end), as {event_time, region, data}."""
-    rows = []
-    for processed, raw in crud.list_done_with_raw(db, config.CATEGORY):
-        if not _in_period(raw.event_time, start, end):
-            continue
-        event = to_dashboard_event(processed, raw)
-        rows.append({"event_time": raw.event_time, "region": event["region"], "data": processed.data})
-    rows.sort(key=lambda r: r["event_time"])
-    return rows
+    """The traffic events the dashboard counts, built the same way as the
+    dashboard (reports that are not accidents left out, events dated by their
+    group's first report), with event time in [start, end)."""
+    from .api import _dashboard_rows
+
+    return main_rows_from_dashboard(_dashboard_rows(db, config.CATEGORY), start, end)

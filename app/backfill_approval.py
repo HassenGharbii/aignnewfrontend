@@ -24,7 +24,7 @@ Run with:
 import argparse
 
 from . import config, crud, models
-from .db import SessionLocal, init_db
+from .db import SessionLocal
 from .grouping import group_all
 from .pipeline import log
 from .serialize import event_summary_hash
@@ -91,7 +91,8 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="count only, change nothing")
     args = parser.parse_args()
 
-    init_db()
+    # No init_db() here: the api and worker set up the schema when they start, and
+    # its ALTER TABLE here deadlocked against the running worker.
     log(f"[approval] fetching approved versions from {config.API_BASE_URL}{config.EVENTS_PATH} since {args.start}")
     events = fetch_events(args.start, page_size=PAGE_SIZE)
     log(f"[approval] fetched {len(events)} row(s)")
