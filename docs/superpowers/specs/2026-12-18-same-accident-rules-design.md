@@ -28,18 +28,28 @@ Reports in it take part in neither new rule.
 
 1. **CIN rule.** Two approved, done reports are joined when: same main category;
    a labelled CIN (ب.ت.و / بطاقة تعريف, 8 digits) in both; report times at most
-   7 days apart; and both texts mention a common **accident date**: any date
-   (`dd/mm/yyyy`, `yyyy/mm/dd`, separators `/ - .`) within the 30 days up to
-   one day after that report's time (birth and ID dates fall outside).
+   30 days apart (so a follow-up, e.g. an injured person who dies two weeks
+   later, joins its accident); and both texts mention a common **accident
+   date**: any date (`dd/mm/yyyy`, `yyyy/mm/dd`, separators `/ - .`) within the
+   30 days up to one day after that report's time (birth and ID dates fall
+   outside). A CIN whose links cover 3 or more different accident dates is
+   ignored (an officer's or driver's, not a victim's). Changed 2026-12-18 after
+   the first server dry run (was 7 days, no recurring-CIN limit).
 2. **4-digit citation rule.** A citation word (إعلام / إشعار, any prefix or
    suffix), optionally «عدد», then exactly four digits N links the report to the
    one with the same unit code (1st part of the reference) and unit counter
    (2nd part) == N, same main category, sent before it and at most 60 days earlier.
+   N from 1900 to 2099 counts only right after «عدد» (years such as «سنة 1957»
+   or «2026» made false links in the first dry run).
 3. **Deaths filter.** For an `EVENTS_SUB` report the API reports 0 deaths
    (`details.تفاصيل_الحادث.عدد_الوفيات`, severity and versions follow); the audit
    totals and `audit_deaths` apply the same rule.
 4. **Dry run lists the new links**: `python -m app.group_reports --dry-run` prints
    one line per pair joined by rules 1–2, with rule, CIN or number, and shared date.
+5. **Injured across a group.** The dashboard event keeps the main (latest)
+   report's deaths; injured = the group's highest injured count minus the
+   deaths added since the earlier reports, never below the main report's own
+   count. Hand-edited reports keep their numbers. (User's choice, 2026-12-18.)
 
 ## Left to the builder
 Module layout, exact regexes, test fixtures (made-up texts shaped like the

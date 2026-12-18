@@ -112,6 +112,30 @@ def to_dashboard_event(processed, raw) -> dict:
     }
 
 
+def with_group_injuries(row: dict, versions: list[dict]) -> dict:
+    """The event's injured count once its other reports are taken into account.
+    A follow-up often reports only the death («وفاة أحد المصابين») without
+    restating the injured: deaths stay the main (latest) report's, injured =
+    the group's highest count minus the deaths added since, never below what
+    the main report itself states. Returns a new row; `row` is not changed."""
+    facts = (row.get("details") or {}).get("تفاصيل_الحادث")
+    injured_before = [v.get("injuries") or 0 for v in versions]
+    if not facts or not injured_before:
+        return row
+    dead = facts.get("عدد_الوفيات") or 0
+    injured = facts.get("عدد_الإصابات") or 0
+    new_dead = max(0, dead - max(v.get("deaths") or 0 for v in versions))
+    shown_injured = max(injured, max([injured, *injured_before]) - new_dead)
+    if shown_injured == injured:
+        return row
+    shown = copy.deepcopy(row)
+    shown_facts = shown["details"]["تفاصيل_الحادث"]
+    shown_facts["عدد_الإصابات"] = shown_injured
+    shown["severity"] = compute_severity(shown_facts)
+    shown["priority"] = compute_priority(shown["severity"])
+    return shown
+
+
 def to_version(processed, raw) -> dict:
     """An earlier/other report of the same event, for the event's history."""
     facts = (processed.data or {}).get("تفاصيل_الحادث") or {}

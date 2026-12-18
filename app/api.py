@@ -153,6 +153,8 @@ def _dashboard_rows(db: Session, category: str | None = None) -> list[dict]:
     for processed, raw in pairs:
         row = serialize.to_dashboard_event(processed, raw)
         row["versions"] = versions.get(processed.group_ref, []) if processed.group_ref else []
+        if not processed.is_edited:  # a hand-edited count stands as typed
+            row = serialize.with_group_injuries(row, row["versions"])
         rows.append(row)
     return rows
 

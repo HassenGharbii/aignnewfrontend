@@ -57,6 +57,13 @@ def test_cited_counters():
     assert cited_counters(None) == set()
 
 
+def test_year_like_numbers_are_citations_only_after_adad():
+    assert cited_counters("إعلامكم أن المسمى مولود سنة 1957") == set()
+    assert cited_counters("تبعا لإعلامنا السريع 2026 بخصوص") == set()
+    assert cited_counters("تبعا للاشعار الفوري عدد 2026 بتاريخ") == {"2026"}
+    assert cited_counters("تبعا لإعلامنا السريع 1856 بخصوص") == {"1856"}
+
+
 # --- CIN + date ------------------------------------------------------------------
 
 
@@ -78,12 +85,42 @@ def test_same_person_two_accidents_on_different_dates_stay_separate():
     assert new_links(reports) == []
 
 
-def test_same_cin_more_than_7_days_apart_stays_separate():
+def test_follow_up_two_weeks_later_with_same_cin_and_accident_date_links():
+    # An injured person dies two weeks after the accident: the follow-up joins it.
     reports = [
-        _rep("A-0001-000001", "2026-11-01T20:00:00", f"حادث يوم 01/11/2026 {CIN}"),
-        _rep("A-0002-000002", "2026-11-09T21:00:00", f"تذكير بحادث يوم 01/11/2026 {CIN}"),
+        _rep("A-0001-000001", "2026-11-01T20:00:00", f"حادث يوم 01/11/2026 جريحان {CIN}"),
+        _rep("A-0002-000002", "2026-11-15T21:00:00", f"وفاة أحد جرحى حادث يوم 01/11/2026 {CIN}"),
+    ]
+    assert _links(reports) == [("A-0001-000001", "A-0002-000002", "cin")]
+
+
+def test_same_cin_more_than_30_days_apart_stays_separate():
+    reports = [
+        _rep("A-0001-000001", "2026-10-01T20:00:00", f"حادث يوم 01/10/2026 {CIN}"),
+        _rep("A-0002-000002", "2026-11-01T21:00:00", f"تذكير بحادث يوم 01/10/2026 حادث يوم 01/11/2026 {CIN}"),
     ]
     assert new_links(reports) == []
+
+
+def test_cin_seen_on_three_accident_dates_is_ignored():
+    # An officer's or a tow-truck driver's CIN, not a victim's: two reports of
+    # different accidents on the same day must not be joined through it.
+    reports = []
+    for n, day in enumerate((3, 9, 16), start=1):
+        reports.append(_rep(f"A-{n}1-0000{n}1", f"2026-11-{day:02d}T10:00:00", f"حادث يوم {day:02d}/11/2026 {CIN}"))
+        reports.append(_rep(f"A-{n}2-0000{n}2", f"2026-11-{day:02d}T18:00:00", f"حادث آخر يوم {day:02d}/11/2026 {CIN}"))
+    assert new_links(reports) == []
+
+
+def test_cin_on_two_accident_dates_still_links():
+    reports = [
+        _rep("A-0001-000001", "2026-11-03T10:00:00", f"حادث يوم 03/11/2026 {CIN}"),
+        _rep("A-0002-000002", "2026-11-04T10:00:00", f"متابعة حادث يوم 03/11/2026 {CIN}"),
+        _rep("A-0003-000003", "2026-11-20T10:00:00", f"حادث يوم 20/11/2026 {CIN}"),
+        _rep("A-0004-000004", "2026-11-21T10:00:00", f"متابعة حادث يوم 20/11/2026 {CIN}"),
+    ]
+    assert _links(reports) == [("A-0001-000001", "A-0002-000002", "cin"),
+                               ("A-0003-000003", "A-0004-000004", "cin")]
 
 
 def test_cin_rule_needs_same_category_and_skips_events():

@@ -1,13 +1,18 @@
 """Two more ways to tell that two reports describe the same accident (used by
 app/grouping.py). Checked against the November 2026 reports (app.audit_deaths):
 
-- cin: the same labelled CIN (ب.ت.و / بطاقة تعريف) in both, sent at most 7 days
-  apart, AND both texts mention a common accident date. The date check keeps
-  apart two accidents of the same person a few days apart; only dates from the
-  30 days up to one day after a report count, so birth and ID-card dates don't.
+- cin: the same labelled CIN (ب.ت.و / بطاقة تعريف) in both, sent at most 30 days
+  apart, AND both texts mention a common accident date. 30 days lets a follow-up
+  join its accident (an injured person who dies two weeks later). The date check
+  keeps apart two accidents of the same person; only dates from the 30 days up to
+  one day after a report count, so birth and ID-card dates don't. A CIN that
+  links reports about 3 or more different accident dates is ignored: it is
+  probably an officer's or a tow-truck driver's, not a victim's.
 - citation: «تبعا لاعلامنا (عدد) NNNN»: four digits = the unit counter (2nd part
   of the reference) of the same unit's (1st part) earlier report, at most 60
-  days before. Six-digit central numbers are the existing rule in grouping.py.
+  days before. Numbers 1900-2099 count only right after «عدد», since they are
+  usually years («مولود سنة 1957»). Six-digit central numbers are the existing
+  rule in grouping.py.
 
 Reports in the road-events sub-category (road closures, protests, works...)
 take part in neither rule: they mention an accident without being it.
@@ -19,7 +24,8 @@ from datetime import date, datetime, timedelta
 from itertools import combinations
 
 EVENTS_SUB_PREFIX = "أحداث تؤثر على سلامة حركة المرور"
-CIN_MAX_APART = timedelta(days=7)
+CIN_MAX_APART = timedelta(days=30)
+CIN_MAX_ACCIDENT_DATES = 3  # this many different accident dates: not a victim's CIN
 DATE_LOOKBACK = timedelta(days=30)
 DATE_LOOKAHEAD = timedelta(days=1)
 CITATION_MAX_BACK = timedelta(days=60)
@@ -34,8 +40,12 @@ _CIN = re.compile(
 )
 # A citation word, up to three words without digits, optional «عدد», four digits.
 _CITATION4 = re.compile(
-    r"[اإأ](?:علام|شعار)\S*(?:\s+[^\s\d]+){0,3}?\s+(?:عدد\s*:?\s*)?(?<!\d)(\d{4})(?!\d)"
+    r"[اإأ](?:علام|شعار)\S*(?:\s+[^\s\d]+){0,3}?\s+(?:(عدد)\s*:?\s*)?(?<!\d)(\d{4})(?!\d)"
 )
+
+
+def _year_like(number: str) -> bool:
+    return 1900 <= int(number) <= 2099
 
 
 def _clean(text: str | None) -> str:
@@ -77,7 +87,7 @@ def labelled_cins(text: str | None) -> set[str]:
 
 
 def cited_counters(text: str | None) -> set[str]:
-    return set(_CITATION4.findall(_clean(text)))
+    return {number for adad, number in _CITATION4.findall(_clean(text)) if adad or not _year_like(number)}
 
 
 def _unit_and_counter(reference: str) -> tuple[str, str] | None:
@@ -107,13 +117,18 @@ def new_links(reports: list[dict]) -> list[dict]:
         for cin in labelled_cins(r.get("text")):
             by_cin[(r.get("category"), cin)].append(r["reference"])
     for (_category, cin), refs in by_cin.items():
+        pairs = []
         for x, y in combinations(sorted(set(refs)), 2):
             tx, ty = info[x]["time"], info[y]["time"]
             if tx is None or ty is None or abs(tx - ty) > CIN_MAX_APART:
                 continue
             shared = info[x]["dates"] & info[y]["dates"]
             if shared:
-                add(x, y, "cin", f"{cin} {min(shared).isoformat()}")
+                pairs.append((x, y, min(shared)))
+        if len({day for _x, _y, day in pairs}) >= CIN_MAX_ACCIDENT_DATES:
+            continue
+        for x, y, day in pairs:
+            add(x, y, "cin", f"{cin} {day.isoformat()}")
 
     by_counter = defaultdict(list)
     for r in usable:
