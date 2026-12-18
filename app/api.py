@@ -156,7 +156,8 @@ def _dashboard_rows(db: Session, category: str | None = None) -> list[dict]:
         if not processed.is_edited:  # a hand-edited count stands as typed
             row = serialize.with_group_injuries(row, row["versions"])
         row = serialize.with_group_time(row, row["versions"])
-        rows.append(row)
+        if serialize.counts_as_accident(row):  # no dead, no injured: not an accident to count
+            rows.append(row)
     return rows
 
 

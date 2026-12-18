@@ -65,3 +65,14 @@ November cases).
   delegation within 3 hours). Official November 2026: 490 accidents, 712
   injured, 58 dead, 784 vehicles; ours for those two sub-categories: 620 / 914
   / 58 / 1007.
+
+## Added 2026-12-18 (after reading the November casualties export)
+- **No casualties, not an accident.** A bodily-injury or hit-and-run report
+  with 0 dead and 0 injured (checkpoint escapes, dangerous-goods inspections,
+  wanted vehicles found) is left out of the dashboard rows. A report whose
+  extraction has no accident facts is kept.
+- **plate / person / road rules** (app/same_accident.py): the same plate
+  (Tunisian, «ن ت», foreign/administrative «NNNNN - NN»), or the same name +
+  birth date, with the CIN rule's checks; or the same road number + km sent at
+  most 2 days apart, with a common accident date. Found missing on
+  منزل تميم 4390/4408, الجم 2343/2357, حاسي الفريد 6549/6559.

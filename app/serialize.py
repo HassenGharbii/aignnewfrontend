@@ -136,6 +136,21 @@ def with_group_injuries(row: dict, versions: list[dict]) -> dict:
     return shown
 
 
+CASUALTY_SUB_CATEGORIES = ("حوادث المرور الناتجة عنها أضرار بدنية جرائم الجولان", "حادث مرور والفرار")
+
+
+def counts_as_accident(row: dict) -> bool:
+    """A bodily-injury or hit-and-run report with no dead and no injured is not
+    an accident to count: checkpoint escapes, inspections, wanted vehicles
+    found... A report whose extraction has no accident facts is kept."""
+    if (row.get("sub_category") or "").strip() not in CASUALTY_SUB_CATEGORIES:
+        return True
+    facts = (row.get("details") or {}).get("تفاصيل_الحادث")
+    if not facts:
+        return True
+    return (facts.get("عدد_الوفيات") or 0) > 0 or (facts.get("عدد_الإصابات") or 0) > 0
+
+
 def with_group_time(row: dict, versions: list[dict]) -> dict:
     """Date the event by its group's first report: a follow-up sent next month
     must not move the accident into that month. Sets event_time and the

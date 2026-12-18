@@ -4,19 +4,17 @@ duplicates share: the same labelled CIN, the same plate, or the same delegation
 within 3 hours as another accident. Writes a CSV; reads only, changes nothing."""
 
 import csv
-import re
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from .same_accident import labelled_cins
+from .same_accident import labelled_cins, vehicle_plates
 
 SUB_CATEGORIES = ("حوادث المرور الناتجة عنها أضرار بدنية جرائم الجولان", "حادث مرور والفرار")
 NEAR = timedelta(hours=3)
-_PLATE = re.compile(r"(?<!\d)(\d{1,4})\s*تونس\s*(\d{1,4})(?!\d)")
 
 
 def plates(text: str | None) -> set[str]:
-    return {f"{a} تونس {b}" for a, b in _PLATE.findall(text or "")}
+    return vehicle_plates(text)
 
 
 def _time(value: str | None) -> datetime | None:
