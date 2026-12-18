@@ -3,7 +3,9 @@
 The source sends one accident as several reports, each under its own reference:
 re-sent by another unit with the same text, or followed up by a report citing
 the earlier one's number («تبعا للإعلام عدد NNNNNN», NNNNNN = the third part of
-its reference). Each processed report gets:
+its reference). Also joined (app/same_accident.py): the same labelled CIN with
+a shared accident date, and a 4-digit citation of the same unit's earlier report.
+Each processed report gets:
 
 - group_ref: the reference of the earliest report of its event;
 - is_main: True for the one report that stands for the event in the dashboard
@@ -13,7 +15,7 @@ Nothing is deleted; the other reports are the event's versions. Grouping is
 recomputed from scratch each time, so running it again changes nothing.
 
 Run with:
-    python -m app.group_reports --dry-run   # counts only
+    python -m app.group_reports --dry-run   # counts only, lists links by rules (d)/(e)
     python -m app.group_reports             # save
 """
 
@@ -25,6 +27,7 @@ from sqlalchemy import func
 from . import models
 from .crud import CATEGORY_EXPR
 from .pipeline import log
+from .same_accident import new_links
 
 # A citation word (إعلام / إشعار, any prefix or suffix), then «عدد» within a short
 # stretch without digits, then exactly six digits.
@@ -100,6 +103,23 @@ def _link_near_copies(db, groups: _Groups, by_ref: dict) -> None:
                 groups.union(ref1, ref2)
 
 
+SUB_CATEGORY_EXPR = func.json_extract_path_text(models.ProcessedEvent.data, "التصنيف", "الصنف_الفرعي")
+
+
+def _same_accident_links(db, done) -> list[dict]:
+    P, R = models.ProcessedEvent, models.RawEvent
+    rows = (
+        db.query(P.reference, R.event_time, R.event_summary, CATEGORY_EXPR, SUB_CATEGORY_EXPR)
+        .join(R, R.reference == P.reference)
+        .filter(done)
+        .all()
+    )
+    return new_links([
+        {"reference": ref, "event_time": time, "text": text, "category": category, "sub_category": sub}
+        for ref, time, text, category, sub in rows
+    ])
+
+
 def _order(row):
     return (row.event_time or "", row.id)
 
@@ -153,6 +173,13 @@ def group_all(db, dry_run: bool = False) -> dict:
 
     # (c) same opening, same category, sent within NEAR_WINDOW of the previous one
     _link_near_copies(db, groups, by_ref)
+
+    # (d) same labelled CIN + a shared accident date, (e) 4-digit citation of the
+    # same unit's earlier report: see app/same_accident.py
+    for link in _same_accident_links(db, done):
+        groups.union(link["a"], link["b"])
+        if dry_run:
+            log(f"[group] link {link['rule']} {link['a']} {link['b']} {link['detail']}")
 
     members = {}
     for row in rows:

@@ -186,3 +186,43 @@ def test_dashboard_counts_the_event_once_and_lists_its_versions(db_session, clie
             "injuries": 1,
         }
     ]
+
+
+# --- rules (d) and (e): same CIN + shared accident date, 4-digit citation --------
+
+CIN_TEXT = "حادث مرور يوم 11/11/2026 انقلاب شاحنة خفيفة يقودها صاحب ب ت و رقم 13488790"
+
+
+def test_same_cin_and_accident_date_from_two_units_is_one_event(db_session):
+    _report(db_session, "240000-3494-118753", text=CIN_TEXT, time="2026-11-11T12:59:00")
+    _report(db_session, "120000-5805-119220", text="جلب جثمان صاحب ب ت و رقم 13488790 توفي اثر حادث يوم 11/11/2026",
+            time="2026-11-12T01:12:00")
+    grouping.group_all(db_session)
+    assert _group_of(db_session, "240000-3494-118753") == _group_of(db_session, "120000-5805-119220")
+
+
+def test_same_cin_on_another_accident_date_stays_separate(db_session):
+    _report(db_session, "240000-3494-118753", text=CIN_TEXT, time="2026-11-11T12:59:00")
+    _report(db_session, "240000-3600-119000", text="حادث آخر يوم 13/11/2026 صاحب ب ت و رقم 13488790",
+            time="2026-11-13T20:00:00")
+    grouping.group_all(db_session)
+    assert _group_of(db_session, "240000-3494-118753") != _group_of(db_session, "240000-3600-119000")
+
+
+def test_four_digit_citation_of_the_same_unit_is_one_event(db_session):
+    _report(db_session, "160000-4109-125107", text="حادث مرور اصطدام ثلاث سيارات", time="2026-11-19T23:53:00")
+    _report(db_session, "160000-4125-125559", text="تبعا لبطاقة الاشعار الفوري عدد 4109 المتعلقة بوفاة",
+            time="2026-11-20T19:22:00")
+    grouping.group_all(db_session)
+    assert _group_of(db_session, "160000-4109-125107") == _group_of(db_session, "160000-4125-125559")
+    assert _main_refs(db_session) == ["160000-4125-125559"]
+
+
+def test_dry_run_lists_new_links(db_session, monkeypatch):
+    lines = []
+    monkeypatch.setattr(grouping, "log", lines.append)
+    _report(db_session, "160000-4109-125107", text="حادث مرور اصطدام ثلاث سيارات", time="2026-11-19T23:53:00")
+    _report(db_session, "160000-4125-125559", text="تبعا لبطاقة الاشعار الفوري عدد 4109 المتعلقة بوفاة",
+            time="2026-11-20T19:22:00")
+    grouping.group_all(db_session, dry_run=True)
+    assert "[group] link citation 160000-4109-125107 160000-4125-125559 4109" in lines
