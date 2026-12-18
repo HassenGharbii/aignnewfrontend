@@ -115,3 +115,18 @@ def test_summary_compares_dashboard_with_distinct_accidents(tmp_path):
     assert summary["totals"]["events"] == 2
     assert summary["distinct_accidents"] == 1
 
+
+
+def test_source_failure_exits_1_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    import requests
+
+    from app import audit
+
+    def boom(start, end):
+        raise requests.ConnectionError("source down")
+
+    monkeypatch.setattr(audit, "fetch_approved", boom)
+    out = tmp_path / "o"
+    assert audit.main(["--start", START, "--end", END, "--out", str(out)]) == 1
+    assert not out.exists()
+    assert "source down" in capsys.readouterr().out

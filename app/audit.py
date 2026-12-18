@@ -12,6 +12,11 @@ fetched, only so a copy re-sent across the boundary is still paired; they are
 never counted.
 
 Output: a summary on the console and one CSV per check in --out.
+
+Run with:
+    python -m app.audit --start 2026-11-20T00:00:00 --end 2026-11-21T00:00:00
+    python -m app.audit                      # START_DATE to now (~50k rows, slow)
+    python -m app.audit --out /tmp/audit     # choose the CSV folder
 """
 
 import csv
@@ -21,7 +26,7 @@ from pathlib import Path
 
 from . import config
 from .audit_dupes import compare_with_groups, duplicate_pairs
-from .audit_source import day_of, funnel, gaps, latest_by_reference, repeated_references
+from .audit_source import day_of, fetch_approved, funnel, gaps, latest_by_reference, repeated_references
 
 MARGIN = timedelta(hours=48)
 
@@ -138,3 +143,57 @@ def run_audit(start: str, end: str | None, out_dir: Path, *, fetch, ours_for, ma
     _write_csv(out_dir / "totals_by_region.csv",
                [{"region": r, "events": n} for r, n in totals["by_region"].items()], ["region", "events"])
     return summary
+
+
+def _print_summary(summary: dict) -> None:
+    f = summary["funnel"].values()
+    total = {k: sum(d[k] for d in f) for k in next(iter(summary["funnel"].values()), {})}
+    dup = summary["duplicates"]
+    t = summary["totals"]
+    print(f"Period: {summary['start']} -> {summary['end'] or 'now'}")
+    print("Source -> dashboard: " + ", ".join(f"{k}={v}" for k, v in total.items()))
+    print(f"References listed more than once at the source: {len(summary['repeated_references'])}")
+    for kind, items in summary["gaps"].items():
+        print(f"  {kind}: {len(items)}")
+    print(f"Duplicates: missed={len(dup['missed'])} agreed={len(dup['agreed'])} "
+          f"merged_without_signal={len(dup['merged_without_signal'])}")
+    print(f"Dashboard events={t['events']} dead={t['dead']} injured={t['injured']} | "
+          f"distinct accidents by the audit's rules={summary['distinct_accidents']}")
+    print(f"CSV files: {summary['out_dir']}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    import requests
+
+    from .audit_db import load_main_rows, load_ours
+    from .db import SessionLocal
+
+    parser = argparse.ArgumentParser(prog="python -m app.audit", description=__doc__.splitlines()[0])
+    parser.add_argument("--start", default=config.DEFAULT_START_DATE, help="ISO datetime, event time >=")
+    parser.add_argument("--end", default=None, help="ISO datetime, event time <  (default: now)")
+    parser.add_argument("--out", default=None, help="folder for the CSVs (default: audit_<timestamp>)")
+    args = parser.parse_args(argv)
+    out_dir = Path(args.out or f"audit_{datetime.now():%Y%m%d_%H%M%S}")
+
+    db = SessionLocal()
+    try:
+        summary = run_audit(
+            args.start, args.end, out_dir,
+            fetch=lambda s, e: fetch_approved(s, e),
+            ours_for=lambda refs: load_ours(db, refs, args.start, args.end),
+            main_rows=lambda: load_main_rows(db, args.start, args.end),
+        )
+    except requests.RequestException as exc:
+        print(f"Source request failed, no report written: {exc}")
+        return 1
+    finally:
+        db.rollback()  # read-only: never leave anything to commit
+        db.close()
+    _print_summary(summary)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
