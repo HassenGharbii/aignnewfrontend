@@ -50,23 +50,27 @@ services:
     image: vllm/vllm-openai:latest
     command:
       - "--model"
-      - "${VLLM_MODEL:-Qwen/Qwen3-8B-AWQ}"
+      - "${VLLM_MODEL:-Qwen/Qwen3-14B-AWQ}"
       # A fraction of TOTAL VRAM, not an absolute. The card here has 15.47GiB
       # usable (NOT 32GB, as this comment long claimed), so 0.85 is a ~13.1GiB
-      # budget. The 8B's int4 weights load ~5.3GiB of that, leaving ~6GiB of
-      # KV cache. For scale: the 14B loaded 9.44GiB and left only 1.5GiB, and
-      # at 0.46 (~7.1GiB) the budget was under the weights themselves and KV
-      # came out at -4.53GiB. Read the real totals off vLLM's startup log
-      # rather than computing them, and redo this for another card or model.
+      # budget. The 14B's int4 weights load 9.44GiB of that, leaving ~1.5GiB
+      # of KV cache (the 8B loaded ~5.3GiB and left ~6GiB). At 0.46 (~7.1GiB)
+      # the budget was under the weights themselves and KV came out at
+      # -4.53GiB. Read the real totals off vLLM's startup log rather than
+      # computing them, and redo this for another card or model.
       - "--gpu-memory-utilization"
       - "${VLLM_GPU_FRACTION:-0.85}"
       # Most event texts are short (corpus mean ~1.1k chars), but the tail is
       # not: the longest runs 26k chars (~10.4k tokens), which overran the old
       # 8192 window and came back as a 400 for 41 records. 16384 covers that
-      # maximum plus the reply. It only fits because the 8B's
-      # weights leave ~6GiB of KV cache; the 14B left 1.5GiB and could not.
+      # maximum plus the reply. With a bf16 KV cache the 14B's 1.5GiB held
+      # only ~9.8k tokens; fp8 halves the per-token cost to ~80KB, so the same
+      # 1.5GiB holds ~19.6k and 16384 fits. Check "GPU KV cache size" in the
+      # startup log: it must be >= max-model-len or vLLM refuses to start.
       - "--max-model-len"
       - "${VLLM_MAX_MODEL_LEN:-16384}"
+      - "--kv-cache-dtype"
+      - "fp8"
       # classify and extract for one event share a prompt prefix on purpose
       # (see pipeline.classify_subcategory), so caching it skips a second prefill.
       - "--enable-prefix-caching"
@@ -96,7 +100,7 @@ services:
       interval: 15s
       timeout: 10s
       retries: 10
-      # Loading an 8B takes minutes, and longer still on a cold HuggingFace
+      # Loading a 14B takes minutes, and longer still on a cold HuggingFace
       # cache. Failures before this elapses don't count against `retries`.
       start_period: 1800s
     deploy:
@@ -115,8 +119,8 @@ services:
     env_file: .env
     environment:
       VLLM_HOST: http://vllm:8000
-      CLASSIFICATION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-8B-AWQ}
-      EXTRACTION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-8B-AWQ}
+      CLASSIFICATION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-14B-AWQ}
+      EXTRACTION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-14B-AWQ}
     command: ["python", "-m", "app.warmup"]
     restart: "no"
     depends_on:
@@ -132,8 +136,8 @@ services:
       # container "localhost" means the container itself, so override them.
       API_BASE_URL: http://proxy:8004
       VLLM_HOST: http://vllm:8000
-      CLASSIFICATION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-8B-AWQ}
-      EXTRACTION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-8B-AWQ}
+      CLASSIFICATION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-14B-AWQ}
+      EXTRACTION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-14B-AWQ}
     ports:
       - "9911:9911"
     # Deliberately NOT gated on warmup: every endpoint the dashboard uses reads
@@ -153,8 +157,8 @@ services:
       DATABASE_URL: postgresql+psycopg2://morour:morour@db:5432/morour
       API_BASE_URL: http://proxy:8004
       VLLM_HOST: http://vllm:8000
-      CLASSIFICATION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-8B-AWQ}
-      EXTRACTION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-8B-AWQ}
+      CLASSIFICATION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-14B-AWQ}
+      EXTRACTION_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-14B-AWQ}
     command: ["python", "-m", "app.worker"]
     depends_on:
       db:
